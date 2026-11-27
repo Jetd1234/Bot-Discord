@@ -1,6 +1,17 @@
 require('dotenv').config();
 const { Client, GatewayIntentBits, Events, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, REST, Routes } = require('discord.js');
 const axios = require('axios');
+const http = require('http'); // 🔴 เพิ่ม HTTP สำหรับสร้าง Web Server
+
+// 🔴 สร้าง Web Server หลอกๆ เพื่อให้ Render ตรวจสอบพอร์ตผ่าน
+const server = http.createServer((req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/plain' });
+  res.end('Discord Bot is Running!\n');
+});
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`🌐 Web server listening on port ${PORT}`);
+});
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] });
 
@@ -19,10 +30,11 @@ client.once(Events.ClientReady, async (c) => {
     await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID), { body: commands });
     console.log('✅ ลงทะเบียน Slash Commands สำเร็จ');
   } catch (error) {
-    console.error('❌ ลงทะเบียนไม่สำเร็จ:', error.message);
+    console.error('❌ ลงทะเบียนไม่สำเร็จ (ข้ามไปก่อน):', error.message);
   }
 });
 
+// 🔴 ฟังก์ชันสร้างปุ่มตามสถานะ
 function getButtons(status, orderId) {
   const row = new ActionRowBuilder();
   
@@ -73,7 +85,6 @@ client.on(Events.InteractionCreate, async interaction => {
     try {
       await interaction.deferReply({ ephemeral: true });
     } catch (e) {
-      // ถ้าบอทตื่นไม่ทัน ให้หยุดทำงานตรงนี้ ไม่ต้องทำต่อ
       console.log("Discord Interaction Timeout (บอทหลับ):", e.message);
       return; 
     }
@@ -96,7 +107,6 @@ client.on(Events.InteractionCreate, async interaction => {
 
         const newRow = getButtons(result.newStatus, orderId);
 
-        // 🔴 ป้องกัน Error 10062 ตรงนี้
         try {
           await interaction.message.edit({ embeds: [updatedEmbed], components: [newRow] });
         } catch (e) {
