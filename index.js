@@ -4,6 +4,11 @@ const axios = require('axios');
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] });
 
+// ดักจับ Error ทั้งหมดไม่ให้บอทพัง
+process.on('unhandledRejection', error => {
+  console.error('Unhandled promise rejection:', error);
+});
+
 client.once(Events.ClientReady, async (c) => {
   console.log(`✅ บอทออนไลน์: ${c.user.tag}`);
   
@@ -14,12 +19,10 @@ client.once(Events.ClientReady, async (c) => {
     await rest.put(Routes.applicationGuildCommands(process.env.CLIENT_ID, process.env.GUILD_ID), { body: commands });
     console.log('✅ ลงทะเบียน Slash Commands สำเร็จ');
   } catch (error) {
-    // 🔴 ใส่ try-catch ตรงนี้เพื่อไม่ให้บอทดับ ถ้าลงทะเบียนไม่ผ่าน
-    console.error('❌ ลงทะเบียนไม่สำเร็จ (ข้ามไปก่อน):', error.message);
+    console.error('❌ ลงทะเบียนไม่สำเร็จ:', error.message);
   }
 });
 
-// 🔴 ฟังก์ชันสร้างปุ่มตามสถานะ
 function getButtons(status, orderId) {
   const row = new ActionRowBuilder();
   
@@ -66,7 +69,14 @@ client.on(Events.InteractionCreate, async interaction => {
       orderId = parts[2];
     }
 
-    await interaction.deferReply({ ephemeral: true });
+    // 🔴 ใช้ try-catch ครอบคลุมทั้งหมด
+    try {
+      await interaction.deferReply({ ephemeral: true });
+    } catch (e) {
+      // ถ้าบอทตื่นไม่ทัน ให้หยุดทำงานตรงนี้ ไม่ต้องทำต่อ
+      console.log("Discord Interaction Timeout (บอทหลับ):", e.message);
+      return; 
+    }
 
     try {
       const response = await axios.post(process.env.APPS_SCRIPT_URL, {
@@ -86,14 +96,29 @@ client.on(Events.InteractionCreate, async interaction => {
 
         const newRow = getButtons(result.newStatus, orderId);
 
-        await interaction.message.edit({ embeds: [updatedEmbed], components: [newRow] });
-        await interaction.editReply({ content: result.message });
+        // 🔴 ป้องกัน Error 10062 ตรงนี้
+        try {
+          await interaction.message.edit({ embeds: [updatedEmbed], components: [newRow] });
+        } catch (e) {
+          console.log("ไม่สามารถอัปเดตข้อความได้ (อาจจะช้าเกินไป)");
+        }
+        
+        try {
+          await interaction.editReply({ content: result.message });
+        } catch (e) {
+          console.log("ไม่สามารถตอบกลับได้ (Timeout)");
+        }
+
       } else {
-        await interaction.editReply({ content: `❌ เกิดข้อผิดพลาด: ${result.message}` });
+        try {
+          await interaction.editReply({ content: `❌ เกิดข้อผิดพลาด: ${result.message}` });
+        } catch (e) {}
       }
     } catch (error) {
       console.error(error);
-      await interaction.editReply({ content: '❌ ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์หลักได้' });
+      try {
+        await interaction.editReply({ content: '❌ ไม่สามารถเชื่อมต่อกับเซิร์ฟเวอร์หลักได้' });
+      } catch (e) {}
     }
   }
 });
