@@ -1,23 +1,26 @@
 require('dotenv').config();
 const { Client, GatewayIntentBits, Events, EmbedBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, REST, Routes } = require('discord.js');
 const axios = require('axios');
-const http = require('http'); // 🔴 เพิ่ม HTTP สำหรับสร้าง Web Server
+const http = require('http');
 
-// 🔴 สร้าง Web Server หลอกๆ เพื่อให้ Render ตรวจสอบพอร์ตผ่าน
+// 🌐 สร้าง Web Server หลอกๆ เพื่อให้ Render ตรวจสอบพอร์ตผ่าน
 const server = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': 'text/plain' });
   res.end('Discord Bot is Running!\n');
 });
 const PORT = process.env.PORT || 3000;
 server.listen(PORT, () => {
-  console.log(`🌐 Web server listening on port ${PORT}`);
+  console.log(`Web server listening on port ${PORT}`);
 });
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages] });
 
-// ดักจับ Error ทั้งหมดไม่ให้บอทพัง
+// 🔴 ดักจับ Error ทุกประเภทไม่ให้บอทพัง
 process.on('unhandledRejection', error => {
   console.error('Unhandled promise rejection:', error);
+});
+process.on('uncaughtException', error => {
+  console.error('Uncaught Exception:', error);
 });
 
 client.once(Events.ClientReady, async (c) => {
@@ -34,7 +37,17 @@ client.once(Events.ClientReady, async (c) => {
   }
 });
 
-// 🔴 ฟังก์ชันสร้างปุ่มตามสถานะ
+// 🔴 ระบบ Auto-Restart ถ้าบอทหลุดการเชื่อมต่อ
+client.on('error', error => {
+  console.error('Discord Client Error:', error);
+});
+client.on('shardDisconnect', (event, id) => {
+  console.warn(`Shard ${id} disconnected. Reconnecting...`);
+});
+client.on('shardReconnecting', (id) => {
+  console.log(`Shard ${id} reconnecting...`);
+});
+
 function getButtons(status, orderId) {
   const row = new ActionRowBuilder();
   
@@ -81,7 +94,6 @@ client.on(Events.InteractionCreate, async interaction => {
       orderId = parts[2];
     }
 
-    // 🔴 ใช้ try-catch ครอบคลุมทั้งหมด
     try {
       await interaction.deferReply({ ephemeral: true });
     } catch (e) {
